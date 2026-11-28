@@ -185,7 +185,7 @@ Ghost Rider: Spirit of Vengeance|96`]];
     const changes={},epChanges={};for(const k of new Set([...Object.keys(committed),...Object.keys(progress),...Object.keys(committedEpisodes),...Object.keys(episodes)])){const before=Number(committed[k])||0,after=Number(progress[k])||0;if(before!==after||JSON.stringify(committedEpisodes[k]||null)!==JSON.stringify(episodes[k]||null)){changes[k]=before;epChanges[k]=committedEpisodes[k]||null;}}
     const changed=Object.keys(changes).length>0;
     if(record&&changed){history.push({changes,epChanges,date:new Date().toISOString()});history=history.slice(-30);redoHistory=[];}
-    Keychain.set(KEY,JSON.stringify({ ...saved,progress,episodes,filters,history,redoHistory,theme,autoBackup}));committed={...progress};committedEpisodes=JSON.parse(JSON.stringify(episodes));
+    Keychain.set(KEY,JSON.stringify({ ...saved,progress,episodes,filters,history,redoHistory,theme,autoBackup,lastBackupStatus:backupStatus}));committed={...progress};committedEpisodes=JSON.parse(JSON.stringify(episodes));
     if(changed||forceBackup){backupFile();Keychain.set(KEY,JSON.stringify({...saved,progress,episodes,filters,history,redoHistory,theme,autoBackup,lastBackupStatus:backupStatus}));}
   }
   function setMinutes(x,m){const v=Math.max(0,Math.min(x.m,Math.round(Number(m)||0)));if(v)progress[x.t]=v;else delete progress[x.t];delete episodes[x.t];save();}
