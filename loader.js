@@ -1,4 +1,4 @@
-// Marvel Tracker — update-aware GitHub loader
+// Marvel Tracker — GitHub loader v2.1
 const SOURCE = "https://raw.githubusercontent.com/mragib100/marvel-tracker/main/tracker.js";
 const fm = FileManager.local();
 const dir = fm.joinPath(fm.documentsDirectory(), "MarvelTrackerCache");
@@ -21,7 +21,7 @@ function modulePath(hash) {
 function currentGoodPath() {
   if (fm.fileExists(pointer)) {
     const hash = fm.readString(pointer).trim();
-    if (/^[a-f0-9]{64}$/i.test(hash)) {
+    if (/^(?:[a-f0-9]{32}|[a-f0-9]{64})$/i.test(hash)) {
       const p = modulePath(hash);
       if (fm.fileExists(p)) return p;
     }
@@ -41,6 +41,7 @@ let goodPath = currentGoodPath();
 let selectedPath = goodPath;
 let status = goodPath ? "using saved copy" : "no saved copy";
 let downloadedHash = null;
+let updateIssue = null;
 
 // Manual app launches and ordinary widget refreshes check GitHub. Widget button
 // actions use the installed module directly so their existing actions stay local.
@@ -58,13 +59,18 @@ if (!action || !goodPath) {
       throw new Error("GitHub returned an invalid tracker file");
     }
 
-    downloadedHash = Crypto.sha256(Data.fromString(code)).toHexString().toLowerCase();
-    selectedPath = modulePath(downloadedHash);
-    if (!fm.fileExists(selectedPath)) fm.writeString(selectedPath, code);
-    status = selectedPath === goodPath ? "current copy confirmed" : "new copy downloaded";
+    if (goodPath && fm.readString(goodPath) === code) {
+      status = "current copy confirmed";
+    } else {
+      downloadedHash = UUID.string().replace(/-/g, "").toLowerCase();
+      selectedPath = modulePath(downloadedHash);
+      fm.writeString(selectedPath, code);
+      status = "new copy downloaded";
+    }
   } catch (e) {
     selectedPath = goodPath;
-    status = goodPath ? "GitHub unavailable; using saved copy (" + e + ")" : "download failed (" + e + ")";
+    updateIssue = String(e);
+    status = "update check failed (" + updateIssue + ")";
   }
 }
 
@@ -79,7 +85,9 @@ let widget;
 try {
   widget = await loadModule(selectedPath)(context);
 } catch (e) {
-  if (!goodPath || selectedPath === goodPath) throw e;
+  if (!goodPath && updateIssue) throw new Error("Tracker update failed: " + updateIssue);
+  if (!goodPath || selectedPath === goodPath || action) throw e;
+  updateIssue = "Downloaded tracker v" + version + " could not run: " + e;
   // Keep the last-known-good module if the newly downloaded version fails to run.
   console.log("Marvel Tracker V" + version + " failed; restoring saved copy: " + e);
   selectedPath = goodPath;
@@ -87,15 +95,25 @@ try {
   widget = await loadModule(goodPath)(context);
   const oldSource = fm.readString(goodPath);
   const oldVersion = oldSource.match(/\/\/ V([0-9]+(?:\.[0-9]+)+)/);
-  if (oldVersion) version = oldVersion[1];
+  version = oldVersion ? oldVersion[1] : "unknown";
 }
 
 // Promote a download only after its module has successfully produced the widget.
 if (downloadedHash && selectedPath === modulePath(downloadedHash)) {
-  fm.writeString(pointer, downloadedHash);
-  goodPath = selectedPath;
+  try {
+    fm.writeString(pointer, downloadedHash);
+  } catch (e) {
+    console.log("Tracker ran but could not save the cache pointer: " + e);
+  }
 }
 
-console.log("Marvel Tracker V" + version + " — " + status);
+console.log("Marvel Tracker v" + version + " — " + status);
+if (updateIssue && config.runsInApp && !action) {
+  const alert = new Alert();
+  alert.title = "Marvel Tracker update failed";
+  alert.message = "Running saved v" + version + ".\n\n" + updateIssue;
+  alert.addAction("OK");
+  await alert.presentAlert();
+}
 Script.setWidget(widget);
 Script.complete();
