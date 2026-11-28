@@ -487,7 +487,11 @@ Ghost Rider: Spirit of Vengeance|96`]];
     gradient.endPoint=new Point(1,1);
     return gradient;
   }
-  w.backgroundGradient=diagonal([[T.bg[0],1],[T.bg[1],1],[T.bg[2],1],[T.bg[3],1],[T.bg[4],1]]);
+  const backdrop=diagonal([[T.bg[0],1],[T.bg[1],1],[T.bg[2],1],[T.bg[0],1],[T.bg[4],1]]);
+  backdrop.locations=[0,.19,.48,.83,1];
+  backdrop.startPoint=new Point(0,0);
+  backdrop.endPoint=new Point(1,.82);
+  w.backgroundGradient=backdrop;
   function surface(stack,accent,opacity,radius){
     stack.backgroundGradient=diagonal([[accent,opacity],[T.bg[2],.72]]);
     stack.cornerRadius=radius;
