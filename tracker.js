@@ -167,7 +167,7 @@ Ghost Rider: Spirit of Vengeance|96`]];
   for(const x of titles){originalBasis[x.t]={m:x.m,n:x.n};const md=metadata[x.t];if(md&&Number.isFinite(md.runtime)&&md.runtime>0){x.m=md.runtime;if(Array.isArray(md.episodes)&&md.episodes.length&&md.episodes.every(e=>Number.isFinite(e.minutes)&&e.minutes>0)){x.n=md.episodes.length;}}}
   let filters={...defaults,...saved.filters},history=Array.isArray(saved.history)?saved.history:[],redoHistory=Array.isArray(saved.redoHistory)?saved.redoHistory:[];
   if(!saved.theme&&filters.sort==="Priority + viewing order")filters.sort="Smart viewing order";
-  let dailyBudget=Number(saved.dailyBudget)||0,widgetPosters=saved.widgetPosters!==false;
+  let dailyBudget=Math.max(0,Math.min(1440,Math.round(Number(saved.dailyBudget)||0))),widgetPosters=saved.widgetPosters!==false,autoMetadataRefresh=saved.autoMetadataRefresh===true;
   let theme=saved.theme||"Doctor Doom",autoBackup=saved.autoBackup!==false,backupStatus=saved.lastBackupStatus||"Not run yet",showFilters=false;
   const themes={
     "Doctor Doom":{accent:"#8AE1A5",silver:"#D4E3DA",bg:["#153C2B","#101F1A","#090F10","#14241D","#090E0D"],panel:"#192C24",track:"#34493F",tag:"LATVERIA // MULTIVERSE PROTOCOL"},
@@ -191,8 +191,8 @@ Ghost Rider: Spirit of Vengeance|96`]];
     const changes={},epChanges={};for(const k of new Set([...Object.keys(committed),...Object.keys(progress),...Object.keys(committedEpisodes),...Object.keys(episodes)])){const before=Number(committed[k])||0,after=Number(progress[k])||0;if(before!==after||JSON.stringify(committedEpisodes[k]||null)!==JSON.stringify(episodes[k]||null)){changes[k]=before;epChanges[k]=committedEpisodes[k]||null;}}
     const changed=Object.keys(changes).length>0;
     if(record&&changed){history.push({changes,epChanges,date:new Date().toISOString()});history=history.slice(-30);redoHistory=[];}
-    Keychain.set(KEY,JSON.stringify({ ...saved,progress,episodes,filters,history,redoHistory,theme,autoBackup,metadata,metadataFailures,dailyBudget,widgetPosters,lastBackupStatus:backupStatus}));committed={...progress};committedEpisodes=JSON.parse(JSON.stringify(episodes));
-    if(changed||forceBackup){if(deferBackup){backupDirty=true;}else{backupFile();Keychain.set(KEY,JSON.stringify({...saved,progress,episodes,filters,history,redoHistory,theme,autoBackup,metadata,metadataFailures,dailyBudget,widgetPosters,lastBackupStatus:backupStatus}));}}
+    Keychain.set(KEY,JSON.stringify({ ...saved,progress,episodes,filters,history,redoHistory,theme,autoBackup,metadata,metadataFailures,dailyBudget,widgetPosters,autoMetadataRefresh,lastBackupStatus:backupStatus}));committed={...progress};committedEpisodes=JSON.parse(JSON.stringify(episodes));
+    if(changed||forceBackup){if(deferBackup){backupDirty=true;}else{backupFile();Keychain.set(KEY,JSON.stringify({...saved,progress,episodes,filters,history,redoHistory,theme,autoBackup,metadata,metadataFailures,dailyBudget,widgetPosters,autoMetadataRefresh,lastBackupStatus:backupStatus}));}}
   }
   function setMinutes(x,m){const v=Math.max(0,Math.min(x.m,Math.round(Number(m)||0)));if(v)progress[x.t]=v;else delete progress[x.t];delete episodes[x.t];save();}
   function setEpisode(x,i){const a=epState(x),limits=allocations(x);a[i]=a[i]===limits[i]?0:limits[i];episodes[x.t]=a;const n=a.reduce((s,v)=>s+v,0);if(n)progress[x.t]=n;else delete progress[x.t];save();}
@@ -301,6 +301,7 @@ Ghost Rider: Spirit of Vengeance|96`]];
       control("Undo / Redo",history.length+" undo • "+redoHistory.length+" redo",async()=>{const n=await choose("History",["Undo last change","Redo last change"]);if(n===0)undo();if(n===1)redo();});
       control("TMDB connection",Keychain.contains(TMDB_KEY)?"Connected • "+Object.keys(metadata).length+"/"+titles.length+" cached":"Set your private read access token",configureTMDB);
       control("Sync / resume TMDB catalog",Object.keys(metadata).length+"/"+titles.length+" cached • "+syncCandidates("all").length+" pending",syncTMDB);
+      control("Auto-refresh metadata",autoMetadataRefresh?"On • refresh up to 2 stale titles on app launch":"Off • manual refresh only",()=>{autoMetadataRefresh=!autoMetadataRefresh;save();});
       control("TMDB matches needing review",Object.keys(metadataFailures).length+" titles • tap to review",async()=>{const l=titles.filter(x=>metadataFailures[x.t]);if(!l.length){await msg("No unresolved matches","Sync metadata first.");return;}const n=await choose("Choose a title",l.map(x=>x.t));if(n>=0)await details(l[n]);});
       control("TMDB / JustWatch credits","Metadata and provider attribution",tmdbCredits);
       control("Theme",theme,async()=>{const names=Object.keys(themes),i=await choose("Widget theme",names);if(i>=0){theme=names[i];applyTheme();save();}});
@@ -321,7 +322,7 @@ Ghost Rider: Spirit of Vengeance|96`]];
       header(list.length+" TITLES",hours(stats(list).left)+" remaining");let last="";
       for(const x of list){const section=filters.sort==="Priority + viewing order"?labels[x.p]:filters.sort==="Universe viewing order"?x.g:"";if(section&&section!==last){header(section);last=section;}const r=new UITableRow();r.height=64;r.dismissOnSelect=false;const cell=r.addText((completed(x)?"✓ ":watched(x)?"◐ ":"○ ")+x.t,x.g+" · "+(metadata[x.t]&&metadata[x.t].year?metadata[x.t].year+" · ":"")+duration(x.m)+"\n"+(x.n?epCount(x)+"/"+x.n+" episodes • ":"")+duration(watched(x))+" watched"+(missing(x).length?" • Prerequisite pending":""));cell.titleColor=new Color(completed(x)?C.grey:colors[x.p]);cell.widthWeight=67;const info=r.addButton("Info");info.widthWeight=15;info.dismissOnTap=false;info.onTap=async()=>{try{await details(x);}catch(e){await msg("TMDB",String(e));}build();table.reload();};const b=r.addButton(x.n?"Episodes":"Edit");b.widthWeight=18;b.dismissOnTap=false;b.onTap=async()=>{if(x.n)await episodeEditor(x);else await edit(x);build();table.reload();};r.onSelect=async()=>{if(x.n)await episodeEditor(x);else setMinutes(x,completed(x)?0:x.m);build();table.reload();};table.addRow(r);}
       header("DATA MANAGEMENT");control("Reset all progress","Only this tracker",async()=>{if(await confirm("Reset progress?","All current progress will be reset. Undo can restore it.","Reset")){progress={};episodes={};save();}});
-    }if(!saved.theme){save(false,Object.keys(progress).length>0);}build();await table.present();
+    }if(!saved.theme){save(false,Object.keys(progress).length>0);}if(autoMetadataRefresh&&Keychain.contains(TMDB_KEY)){const cutoff=Date.now()-14*86400000;const stale=syncCandidates("refresh").filter(x=>Date.parse(metadata[x.t].updated||"1970-01-01")<cutoff).slice(0,2);if(stale.length)await syncBatch(stale);}build();await table.present();
   }
   const all=stats(titles),e=stats(essentials),days=Math.max(0,Math.ceil((new Date(RELEASE)-new Date())/86400000)),daily=Math.ceil(e.left/Math.max(days,1));
   const family=ctx.family||"extraLargePortrait", tall=family==="extraLargePortrait",large=tall||family==="large"||family==="extraLarge",small=family==="small";
