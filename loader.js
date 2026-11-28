@@ -1,5 +1,7 @@
-// Marvel Tracker — GitHub loader v2.1
-const SOURCE = "https://raw.githubusercontent.com/mragib100/marvel-tracker/main/tracker.js";
+// Marvel Tracker — GitHub loader v2.2
+const RAW = "https://raw.githubusercontent.com/mragib100/marvel-tracker/";
+const HEAD = "https://api.github.com/repos/mragib100/marvel-tracker/commits/main";
+const MINIMUM_RELEASE = "3f151b31f9a87f29d1ae3030351004f3685127fb";
 const fm = FileManager.local();
 const dir = fm.joinPath(fm.documentsDirectory(), "MarvelTrackerCache");
 if (!fm.fileExists(dir)) fm.createDirectory(dir, true);
@@ -47,16 +49,40 @@ let updateIssue = null;
 // actions use the installed module directly so their existing actions stay local.
 if (!action || !goodPath) {
   try {
-    const req = new Request(SOURCE + "?refresh=" + Date.now());
-    req.timeoutInterval = 12;
-    req.headers = {
-      "Cache-Control": "no-cache, no-store, max-age=0",
-      "Pragma": "no-cache"
-    };
-    const code = await req.loadString();
-    if (req.response.statusCode !== 200 ||
-        !code.startsWith("// MARVEL_TRACKER_MODULE_V1")) {
-      throw new Error("GitHub returned an invalid tracker file");
+    const nonce = UUID.string();
+    function fresh(url) {
+      const req = new Request(url + "?refresh=" + nonce);
+      req.timeoutInterval = 8;
+      req.headers = {"Cache-Control":"no-cache", "User-Agent":"MarvelTracker-Scriptable"};
+      return req;
+    }
+    let revision = null;
+    try {
+      const head = fresh(HEAD);
+      const commit = await head.loadJSON();
+      if (head.response.statusCode === 200 && /^[a-f0-9]{40}$/.test(commit.sha)) revision = commit.sha;
+    } catch (error) {
+      console.log("Could not resolve main: " + error);
+    }
+    async function download(ref) {
+      const req = fresh(RAW + ref + "/tracker.js");
+      const text = await req.loadString();
+      if (req.response.statusCode !== 200 || !text.startsWith("// MARVEL_TRACKER_MODULE_V1")) {
+        throw new Error("GitHub returned an invalid tracker file");
+      }
+      return text;
+    }
+    let code;
+    if (revision) {
+      code = await download(revision);
+      const match = code.match(/^\/\/ V(\d+)\.(\d+)\.(\d+)/m);
+      if (!match || Number(match[1]) < 7 || (Number(match[1]) === 7 && Number(match[2]) < 6)) {
+        code = await download(MINIMUM_RELEASE);
+      }
+    } else if (!goodPath || /^\/\/ V7\.[0-5]\./m.test(fm.readString(goodPath))) {
+      code = await download(MINIMUM_RELEASE);
+    } else {
+      throw new Error("Could not read the latest GitHub revision");
     }
 
     if (goodPath && fm.readString(goodPath) === code) {
