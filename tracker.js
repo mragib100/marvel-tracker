@@ -1,5 +1,5 @@
 // MARVEL_TRACKER_MODULE_V1
-// V8.4.0 — Redesigned widget around the next title and its artwork.
+// V8.5.0 — Widget logos, halftone artwork and fixed-size stats.
 module.exports = async function run(ctx) {
   const KEY="marvel-protocol-v6-fresh", RELEASE="2027-12-17T00:00:00+04:00";
   const C={red:"#FF4055",gold:"#FFC857",blue:"#61B9FF",purple:"#B79AFF",green:"#65D6A0",grey:"#9DA9BC",white:"#F5F6FA",track:"#303746",panel:"#1B2331"};
@@ -167,8 +167,8 @@ Ghost Rider: Spirit of Vengeance|96`]];
   let hiddenContinue=Array.isArray(saved.hiddenContinue)?saved.hiddenContinue:[];
   let playerPreferences={...(saved.playerPreferences||{})};
   let updateInfo={...(saved.updateInfo||{})};
-  if(updateInfo.version!=="8.4.0"){
-    updateInfo.version="8.4.0";
+  if(updateInfo.version!=="8.5.0"){
+    updateInfo.version="8.5.0";
     updateInfo.firstOpened=new Date().toISOString();
   }
   let progress={...(saved.progress||{})}, episodes={...(saved.episodes||{})}, committed={...progress}, committedEpisodes=JSON.parse(JSON.stringify(episodes));
@@ -327,7 +327,7 @@ Ghost Rider: Spirit of Vengeance|96`]];
     html=html.replace('<div class="top"><h1>','<div class="muted" style="padding:8px 0;color:var(--accent)">DISPLAY TEST · Read-only dashboard · Close to edit progress</div><div class="top"><h1>');
     const a=stats(titles),e=stats(essentials);
     const loading='<div id="app"><div class="top"><h1>Loading your library</h1></div></div>';
-    const fallback='<div id="app"><div class="hero"><div class="muted">V8.4.0</div><h1>Your multiverse</h1><p>Essentials: '+e.percent+'% · '+a.count+'/'+a.length+' titles watched</p><p class="muted">If this remains visible without navigation tabs, HTML rendered but dashboard JavaScript did not start.</p></div></div>';
+    const fallback='<div id="app"><div class="hero"><div class="muted">V8.5.0</div><h1>Your multiverse</h1><p>Essentials: '+e.percent+'% · '+a.count+'/'+a.length+' titles watched</p><p class="muted">If this remains visible without navigation tabs, HTML rendered but dashboard JavaScript did not start.</p></div></div>';
     html=html.replace(loading,()=>fallback);
     await WebView.loadHTML(html);
   }
@@ -436,7 +436,7 @@ Ghost Rider: Spirit of Vengeance|96`]];
               const source=await file.loadString();
               const version=source.match(/^\/\/ V(\d+\.\d+\.\d+)/m);
               if(file.response.statusCode!==200||!source.startsWith("// MARVEL_TRACKER_MODULE_V1")||!version)throw Error("Invalid update response.");
-              const newer=version[1].split(".").reduce((value,n)=>value*1000+Number(n),0)>8004000;
+              const newer=version[1].split(".").reduce((value,n)=>value*1000+Number(n),0)>8005000;
               updateInfo.status=newer?"Version "+version[1]+" available":"Up to date";
               save(false);
               if(newer){
@@ -536,7 +536,7 @@ Ghost Rider: Spirit of Vengeance|96`]];
     const table=new UITable();table.showSeparators=true;
     function header(t,s=""){const r=new UITableRow();r.isHeader=true;r.height=42;r.addText(t,s);table.addRow(r);}
     function control(t,s,fn){const r=new UITableRow();r.height=48;r.dismissOnSelect=false;r.addText(t,s);r.onSelect=async()=>{try{await fn();save();}catch(e){const a=new Alert();a.title="Error";a.message=String(e);a.addAction("OK");await a.presentAlert();}build();table.reload();};table.addRow(r);}
-    function build(){table.removeAllRows();const all=stats(titles),e=stats(essentials);header("MARVEL // "+theme.toUpperCase()+" V8.4.0",all.count+"/"+all.length+" watched · "+hours(all.seen));
+    function build(){table.removeAllRows();const all=stats(titles),e=stats(essentials);header("MARVEL // "+theme.toUpperCase()+" V8.5.0",all.count+"/"+all.length+" watched · "+hours(all.seen));
       control("Open dashboard","Switch to the interactive dashboard",async()=>{
         const choseClassic = await modernDashboard();
         if (!choseClassic) {
@@ -588,7 +588,9 @@ Ghost Rider: Spirit of Vengeance|96`]];
   const screenWidth=Math.min(Device.screenSize().width,Device.screenSize().height);
   const canvasWidth=small?160:family==="extraLarge"?715:Math.round(screenWidth*.855);
   const canvasHeight=Math.round(canvasWidth*(tall?1.62:small?1:wide?.47:1.05));
-  const ink="#FFFFFF",muted="#B4B4BB";
+  // Slightly under the real width so fixed-size images never overflow.
+  const contentWidth=(small||family==="extraLarge"?canvasWidth:Math.floor(screenWidth*.845))-pad*2;
+  const ink="#FFFFFF",muted="#B9BDC2",ground=T.bg[1],display=size=>new Font("HelveticaNeue-CondensedBlack",size);
   const queue=upcoming(ess.left?essentials:recommended.some(x=>!completed(x))?recommended:titles,2);
   const lead=queue[0];
   const perGroup=family==="extraLarge"?4:2;
@@ -610,9 +612,31 @@ Ghost Rider: Spirit of Vengeance|96`]];
       return image;
     }catch(error){return null;}
   }
-  const [largeArt,covers]=await Promise.all([
+  // Official title artwork. Cached as files so a widget refresh never rewrites saved progress.
+  async function titleLogo(x,load=true){
+    const md=x&&metadata[x.t],id=Number(md?.id);
+    if(small||!widgetPosters||!Number.isSafeInteger(id)||id<1||!["movie","tv"].includes(md.type)||!Keychain.contains(TMDB_KEY))return null;
+    try{
+      const fm=FileManager.local(),dir=fm.joinPath(fm.documentsDirectory(),"MarvelTrackerPosters");
+      if(!fm.fileExists(dir))fm.createDirectory(dir,true);
+      const base="logo-"+md.type+"-"+id,file=fm.joinPath(dir,base+".png"),none=fm.joinPath(dir,base+".none");
+      if(fm.fileExists(file))return load?fm.readImage(file):null;
+      if(fm.fileExists(none))return null;
+      const found=await api("/"+md.type+"/"+id+"/images?include_image_language=en");
+      const logo=(found.logos||[]).filter(l=>/^\/[a-z0-9_.-]+\.png$/i.test(l.file_path)).sort((a,b)=>(b.vote_average||0)-(a.vote_average||0))[0];
+      if(!logo){fm.writeString(none,"");return null;}
+      const request=new Request("https://image.tmdb.org/t/p/w500"+logo.file_path);
+      request.timeoutInterval=5;
+      const image=await request.loadImage();
+      fm.writeImage(file,image);
+      return image;
+    }catch(error){return null;}
+  }
+  const [largeArt,logo,covers]=await Promise.all([
     leadArt(lead),
+    titleLogo(lead),
     Promise.all(shelf.map(x=>widgetPosters?posterImage(x):null)),
+    titleLogo(queue[1],false),
     leadArt(queue[1],false) // ready for when the lead title is marked watched
   ]);
   const art=largeArt||(lead&&widgetPosters?await posterImage(lead,false):null);
@@ -626,26 +650,36 @@ Ghost Rider: Spirit of Vengeance|96`]];
     canvas.size=new Size(canvasWidth,canvasHeight);
     canvas.opaque=true;
     canvas.respectScreenScale=true;
-    canvas.setFillColor(new Color("#000000"));
+    canvas.setFillColor(new Color(ground));
     canvas.fillRect(new Rect(0,0,canvasWidth,canvasHeight));
     const scale=Math.max(canvasWidth/art.size.width,(tall?0:canvasHeight*(small||wide?1:.8))/art.size.height);
     const artWidth=art.size.width*scale,artHeight=art.size.height*scale;
     canvas.drawImageInRect(art,new Rect((canvasWidth-artWidth)/2,wide?(canvasHeight-artHeight)*.2:0,artWidth,artHeight));
-    const start=Math.round(canvasHeight*(tall?.24:small||wide?.2:.08)),end=Math.round(canvasHeight*(tall?.6:small||wide?1:.62));
-    const strongest=small||wide?.88:1;
-    for(let y=start;y<end;y+=2){
-      const t=(y-start)/(end-start);
-      canvas.setFillColor(new Color("#000000",strongest*t*t*(3-2*t)));
+    for(let y=0;y<70;y+=2){
+      canvas.setFillColor(new Color("#000000",.6*(1-y/70)));
       canvas.fillRect(new Rect(0,y,canvasWidth,2));
     }
+    // Comic-print halftone: dots in the ground colour swell until they swallow the art.
+    const start=Math.round(canvasHeight*(tall?.21:small||wide?.3:.16)),end=Math.round(canvasHeight*(tall?.5:small||wide?1:.55)),pitch=small?5:7;
+    for(let y=start;y<end;y+=2){
+      const t=(y-start)/(end-start);
+      canvas.setFillColor(new Color(ground,.95*t*(2-t)*t));
+      canvas.fillRect(new Rect(0,y,canvasWidth,2));
+    }
+    canvas.setFillColor(new Color(ground));
+    for(let y=start,line=0;y<end;y+=pitch/2,line++){
+      const radius=pitch*.62*(y-start)/(end-start);
+      if(radius<.5)continue;
+      for(let x=line%2?pitch/2:0;x<=canvasWidth+pitch;x+=pitch)canvas.fillEllipse(new Rect(x-radius,y-radius,radius*2,radius*2));
+    }
     if(end<canvasHeight){
-      canvas.setFillColor(new Color("#000000"));
+      canvas.setFillColor(new Color(ground));
       canvas.fillRect(new Rect(0,end,canvasWidth,canvasHeight-end));
     }
     w.backgroundImage=canvas.getImage();
   }else{
     const background=new LinearGradient();
-    background.colors=[new Color(T.bg[0]),new Color("#000000")];
+    background.colors=[new Color(T.bg[0]),new Color(ground)];
     background.locations=[0,1];
     background.startPoint=new Point(0,0);
     background.endPoint=new Point(0,1);
@@ -685,21 +719,35 @@ Ghost Rider: Spirit of Vengeance|96`]];
   const remaining=x=>x.n&&watched(x)>0?epCount(x)+" of "+x.n+" episodes":duration(x.m-watched(x))+(watched(x)>0?" left":"");
   const countdown=days===1?"1 day":days+" days";
 
+  const top=w.addStack();
+  top.centerAlignContent();
+  const badge=top.addStack();
+  badge.backgroundColor=new Color("#E62429");
+  badge.setPadding(small?1:2,small?4:6,small?1:2,small?4:6);
+  text(badge,"MARVEL",display(small?13:tall?21:17));
+  top.addSpacer();
+  if(!small)text(top,countdown+" to Secret Wars",Font.semiboldSystemFont(tall?14:12));
   w.addSpacer();
   const heading=w.addStack();
   heading.bottomAlignContent();
   const copy=heading.addStack();
   copy.layoutVertically();
-  text(copy,lead?lead.t:"Everything watched",new Font("HelveticaNeue-CondensedBlack",tall?36:small?20:28),ink,tall?3:small?2:1);
-  copy.addSpacer(small?3:5);
-  text(copy,small?countdown+" to Secret Wars":lead?remaining(lead)+(medium?", "+all.count+" of "+all.length+" watched":""):countdown+" to Secret Wars",Font.mediumSystemFont(small?11:14),small?muted:"#E4E4E8");
+  if(logo){
+    const maxWidth=contentWidth-(tall?46:40)-20,maxHeight=tall?70:medium?46:50;
+    const scale=Math.min(maxWidth/logo.size.width,maxHeight/logo.size.height);
+    copy.addImage(logo).imageSize=new Size(logo.size.width*scale,logo.size.height*scale);
+    copy.addSpacer(8);
+    text(copy,lead.t,Font.semiboldSystemFont(tall?15:13));
+  }else text(copy,lead?lead.t:"Everything watched",display(tall?36:small?20:28),ink,tall?3:small?2:1);
+  copy.addSpacer(3);
+  text(copy,small?countdown+" to Secret Wars":lead?remaining(lead)+(medium?", "+all.count+" of "+all.length+" watched":""):"Your whole list is complete",Font.mediumSystemFont(small?11:13),muted);
   if(lead&&!small){
     heading.addSpacer();
     act(round(heading,"checkmark",tall?46:40,new Color("#FFFFFF"),"#000000"),"Mark "+lead.t+" watched","complete:"+lead.t);
   }
   if(!small&&!medium){
-    const coverWidth=tall?Math.floor((canvasWidth-pad*2-36)/4):52,coverHeight=Math.round(coverWidth*1.5);
-    w.addSpacer(tall?20:10);
+    const coverWidth=tall?Math.floor((contentWidth-34)/4):50,coverHeight=Math.round(coverWidth*1.5);
+    w.addSpacer(tall?16:9);
     const row=w.addStack();
     shelfGroups.forEach((group,groupIndex)=>{
       if(groupIndex)row.addSpacer();
@@ -734,8 +782,8 @@ Ghost Rider: Spirit of Vengeance|96`]];
         }
         column.addSpacer(6);
         const button=column.addStack();
-        button.size=new Size(coverWidth,tall?28:22);
-        button.cornerRadius=tall?14:11;
+        button.size=new Size(coverWidth,tall?25:20);
+        button.cornerRadius=tall?12.5:10;
         button.backgroundColor=new Color("#FFFFFF",.14);
         button.centerAlignContent();
         button.addSpacer();
@@ -747,38 +795,49 @@ Ghost Rider: Spirit of Vengeance|96`]];
       });
       if(group.picks.length<perGroup)strip.addSpacer();
     });
-    w.addSpacer(tall?18:10);
+    w.addSpacer(tall?14:9);
     const footer=w.addStack();
     footer.centerAlignContent();
-    const totals=footer.addStack();
-    totals.layoutVertically();
-    const figures=totals.addStack();
-    const figure=(value,label,first)=>{
-      if(!first)figures.addSpacer(tall?14:10);
-      const item=figures.addStack();
-      item.layoutVertically();
-      text(item,value,Font.boldSystemFont(tall?16:12));
-      text(item,label,Font.regularSystemFont(tall?11:9),muted);
-    };
-    figure(all.count+"/"+all.length,"titles",true);
-    figure(hours(all.seen),"watched");
-    figure(countdown,"to Secret Wars");
-    totals.addSpacer(tall?8:5);
-    const barWidth=Math.round(canvasWidth*.56),bar=new DrawContext();
-    bar.size=new Size(barWidth,3);
-    bar.opaque=false;
-    bar.respectScreenScale=true;
-    bar.setFillColor(new Color("#FFFFFF",.2));
-    bar.fillRect(new Rect(0,0,barWidth,3));
-    bar.setFillColor(new Color(T.accent));
-    bar.fillRect(new Rect(0,0,barWidth*all.ratio,3));
-    totals.addImage(bar.getImage()).imageSize=new Size(barWidth,3);
+    // Drawn at fixed positions: nested widget stacks truncate these on iPhone.
+    function drawing(width,height){
+      const context=new DrawContext();
+      context.size=new Size(width,height);
+      context.opaque=false;
+      context.respectScreenScale=true;
+      return {
+        write(value,font,color,x,y,w,h,right){context.setFont(font);context.setTextColor(new Color(color));right?context.setTextAlignedRight():context.setTextAlignedLeft();context.drawTextInRect(String(value),new Rect(x,y,w,h));},
+        meter(ratio,x,y,w){for(const [length,color] of [[w,new Color("#FFFFFF",.2)],[w*Math.min(1,ratio),new Color(T.accent)]]){context.setFillColor(color);context.fillRect(new Rect(x,y,length,3));}},
+        place(parent){parent.addImage(context.getImage()).imageSize=new Size(width,height);}
+      };
+    }
+    const figureWidth=contentWidth-(tall?100:80),figures=drawing(figureWidth,tall?40:30);
+    [[all.count+"/"+all.length,"titles"],[hours(all.seen),"watched"],[all.percent+"%","of Marvel"]].forEach(([value,label],index)=>{
+      const x=Math.round(figureWidth*[0,.37,.76][index]),room=figureWidth*[.37,.39,.24][index];
+      figures.write(value,display(tall?20:15),ink,x,0,room,tall?26:19);
+      figures.write(label,Font.mediumSystemFont(tall?11:9),muted,x,tall?25:18,room,tall?15:12);
+    });
+    figures.place(footer);
     footer.addSpacer();
     for(const [id,label,name,enabled] of [["undo","Undo","arrow.uturn.backward",history.length>0],["redo","Redo","arrow.uturn.forward",redoHistory.length>0]]){
       if(id==="redo")footer.addSpacer(8);
-      const button=round(footer,name,tall?40:30,new Color("#FFFFFF",enabled?.16:.07),enabled?ink:"#6A6A70");
+      const button=round(footer,name,tall?38:30,new Color("#FFFFFF",enabled?.16:.07),enabled?ink:"#6A6A70");
       if(enabled)act(button,label,id);
       else button.url=ctx.openURL;
+    }
+    if(tall){
+      const names={"Infinity Saga":"Infinity","Multiverse Saga":"Multiverse","Defenders Saga":"Defenders","Marvel Television":"Marvel TV","X-Men Universe":"X-Men","Spider-Man Universe":"Spider-Man","Fantastic Four":"Fantastic 4","Legacy Films":"Legacy"};
+      const closest=groups.map(([name])=>({name:names[name],...stats(titles.filter(x=>x.g===name))})).filter(g=>g.left>0).sort((a,b)=>b.ratio-a.ratio).slice(0,3);
+      if(closest.length){
+        w.addSpacer(10);
+        const meters=drawing(contentWidth,20),cell=(contentWidth-32)/3;
+        closest.forEach((g,index)=>{
+          const x=index*(cell+16);
+          meters.write(g.name,Font.mediumSystemFont(11),muted,x,0,cell-24,14);
+          meters.write(g.percent+"%",Font.boldSystemFont(11),ink,x+cell-30,0,30,14,true);
+          meters.meter(g.ratio,x,16,cell);
+        });
+        meters.place(w);
+      }
     }
   }
   w.refreshAfterDate=new Date(Date.now()+15*60000);
