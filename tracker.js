@@ -1,5 +1,5 @@
 // MARVEL_TRACKER_MODULE_V1
-// V8.5.0 — Widget logos, halftone artwork and fixed-size stats.
+// V8.6.0 — Widget rebuilt as a comic page of edge-to-edge panels.
 module.exports = async function run(ctx) {
   const KEY="marvel-protocol-v6-fresh", RELEASE="2027-12-17T00:00:00+04:00";
   const C={red:"#FF4055",gold:"#FFC857",blue:"#61B9FF",purple:"#B79AFF",green:"#65D6A0",grey:"#9DA9BC",white:"#F5F6FA",track:"#303746",panel:"#1B2331"};
@@ -167,8 +167,8 @@ Ghost Rider: Spirit of Vengeance|96`]];
   let hiddenContinue=Array.isArray(saved.hiddenContinue)?saved.hiddenContinue:[];
   let playerPreferences={...(saved.playerPreferences||{})};
   let updateInfo={...(saved.updateInfo||{})};
-  if(updateInfo.version!=="8.5.0"){
-    updateInfo.version="8.5.0";
+  if(updateInfo.version!=="8.6.0"){
+    updateInfo.version="8.6.0";
     updateInfo.firstOpened=new Date().toISOString();
   }
   let progress={...(saved.progress||{})}, episodes={...(saved.episodes||{})}, committed={...progress}, committedEpisodes=JSON.parse(JSON.stringify(episodes));
@@ -327,7 +327,7 @@ Ghost Rider: Spirit of Vengeance|96`]];
     html=html.replace('<div class="top"><h1>','<div class="muted" style="padding:8px 0;color:var(--accent)">DISPLAY TEST · Read-only dashboard · Close to edit progress</div><div class="top"><h1>');
     const a=stats(titles),e=stats(essentials);
     const loading='<div id="app"><div class="top"><h1>Loading your library</h1></div></div>';
-    const fallback='<div id="app"><div class="hero"><div class="muted">V8.5.0</div><h1>Your multiverse</h1><p>Essentials: '+e.percent+'% · '+a.count+'/'+a.length+' titles watched</p><p class="muted">If this remains visible without navigation tabs, HTML rendered but dashboard JavaScript did not start.</p></div></div>';
+    const fallback='<div id="app"><div class="hero"><div class="muted">V8.6.0</div><h1>Your multiverse</h1><p>Essentials: '+e.percent+'% · '+a.count+'/'+a.length+' titles watched</p><p class="muted">If this remains visible without navigation tabs, HTML rendered but dashboard JavaScript did not start.</p></div></div>';
     html=html.replace(loading,()=>fallback);
     await WebView.loadHTML(html);
   }
@@ -436,7 +436,7 @@ Ghost Rider: Spirit of Vengeance|96`]];
               const source=await file.loadString();
               const version=source.match(/^\/\/ V(\d+\.\d+\.\d+)/m);
               if(file.response.statusCode!==200||!source.startsWith("// MARVEL_TRACKER_MODULE_V1")||!version)throw Error("Invalid update response.");
-              const newer=version[1].split(".").reduce((value,n)=>value*1000+Number(n),0)>8005000;
+              const newer=version[1].split(".").reduce((value,n)=>value*1000+Number(n),0)>8006000;
               updateInfo.status=newer?"Version "+version[1]+" available":"Up to date";
               save(false);
               if(newer){
@@ -536,7 +536,7 @@ Ghost Rider: Spirit of Vengeance|96`]];
     const table=new UITable();table.showSeparators=true;
     function header(t,s=""){const r=new UITableRow();r.isHeader=true;r.height=42;r.addText(t,s);table.addRow(r);}
     function control(t,s,fn){const r=new UITableRow();r.height=48;r.dismissOnSelect=false;r.addText(t,s);r.onSelect=async()=>{try{await fn();save();}catch(e){const a=new Alert();a.title="Error";a.message=String(e);a.addAction("OK");await a.presentAlert();}build();table.reload();};table.addRow(r);}
-    function build(){table.removeAllRows();const all=stats(titles),e=stats(essentials);header("MARVEL // "+theme.toUpperCase()+" V8.5.0",all.count+"/"+all.length+" watched · "+hours(all.seen));
+    function build(){table.removeAllRows();const all=stats(titles),e=stats(essentials);header("MARVEL // "+theme.toUpperCase()+" V8.6.0",all.count+"/"+all.length+" watched · "+hours(all.seen));
       control("Open dashboard","Switch to the interactive dashboard",async()=>{
         const choseClassic = await modernDashboard();
         if (!choseClassic) {
@@ -588,9 +588,7 @@ Ghost Rider: Spirit of Vengeance|96`]];
   const screenWidth=Math.min(Device.screenSize().width,Device.screenSize().height);
   const canvasWidth=small?160:family==="extraLarge"?715:Math.round(screenWidth*.855);
   const canvasHeight=Math.round(canvasWidth*(tall?1.62:small?1:wide?.47:1.05));
-  // Slightly under the real width so fixed-size images never overflow.
-  const contentWidth=(small||family==="extraLarge"?canvasWidth:Math.floor(screenWidth*.845))-pad*2;
-  const ink="#FFFFFF",muted="#B9BDC2",ground=T.bg[1],display=size=>new Font("HelveticaNeue-CondensedBlack",size);
+  const ink="#FFFFFF",muted="#B9BDC2",display=size=>new Font("HelveticaNeue-CondensedBlack",size);
   const queue=upcoming(ess.left?essentials:recommended.some(x=>!completed(x))?recommended:titles,2);
   const lead=queue[0];
   const perGroup=family==="extraLarge"?4:2;
@@ -641,50 +639,34 @@ Ghost Rider: Spirit of Vengeance|96`]];
   ]);
   const art=largeArt||(lead&&widgetPosters?await posterImage(lead,false):null);
 
+  // Laid out like a comic page: square edge-to-edge panels, black gutters, plain captions.
+  const paged=!small&&!medium,perRow=perGroup*2,gutter=3;
+  const panelWidth=Math.floor(((family==="extraLarge"?canvasWidth-6:Math.floor(screenWidth*.85))-gutter*(perRow-1))/perRow),panelHeight=Math.round(panelWidth*1.5);
+  const captionHeight=tall?28:22,labelHeight=tall?24:18,infoHeight=tall?44:34,statsHeight=tall?66:36;
+  const heroHeight=paged?canvasHeight-(infoHeight+labelHeight+panelHeight+captionHeight+statsHeight):canvasHeight;
+
   const w=new ListWidget();
-  w.setPadding(pad,pad,pad,pad);
+  w.setPadding(0,0,0,0);
   w.spacing=0;
   w.url=ctx.openURL;
+  const canvas=new DrawContext();
+  canvas.size=new Size(canvasWidth,canvasHeight);
+  canvas.opaque=true;
+  canvas.respectScreenScale=true;
+  canvas.setFillColor(new Color("#000000"));
+  canvas.fillRect(new Rect(0,0,canvasWidth,canvasHeight));
   if(art){
-    const canvas=new DrawContext();
-    canvas.size=new Size(canvasWidth,canvasHeight);
-    canvas.opaque=true;
-    canvas.respectScreenScale=true;
-    canvas.setFillColor(new Color(ground));
-    canvas.fillRect(new Rect(0,0,canvasWidth,canvasHeight));
-    const scale=Math.max(canvasWidth/art.size.width,(tall?0:canvasHeight*(small||wide?1:.8))/art.size.height);
+    const scale=Math.max(canvasWidth/art.size.width,heroHeight/art.size.height);
     const artWidth=art.size.width*scale,artHeight=art.size.height*scale;
-    canvas.drawImageInRect(art,new Rect((canvasWidth-artWidth)/2,wide?(canvasHeight-artHeight)*.2:0,artWidth,artHeight));
-    for(let y=0;y<70;y+=2){
-      canvas.setFillColor(new Color("#000000",.6*(1-y/70)));
-      canvas.fillRect(new Rect(0,y,canvasWidth,2));
-    }
-    // Comic-print halftone: dots in the ground colour swell until they swallow the art.
-    const start=Math.round(canvasHeight*(tall?.21:small||wide?.3:.16)),end=Math.round(canvasHeight*(tall?.5:small||wide?1:.55)),pitch=small?5:7;
-    for(let y=start;y<end;y+=2){
-      const t=(y-start)/(end-start);
-      canvas.setFillColor(new Color(ground,.95*t*(2-t)*t));
-      canvas.fillRect(new Rect(0,y,canvasWidth,2));
-    }
-    canvas.setFillColor(new Color(ground));
-    for(let y=start,line=0;y<end;y+=pitch/2,line++){
-      const radius=pitch*.62*(y-start)/(end-start);
-      if(radius<.5)continue;
-      for(let x=line%2?pitch/2:0;x<=canvasWidth+pitch;x+=pitch)canvas.fillEllipse(new Rect(x-radius,y-radius,radius*2,radius*2));
-    }
-    if(end<canvasHeight){
-      canvas.setFillColor(new Color(ground));
-      canvas.fillRect(new Rect(0,end,canvasWidth,canvasHeight-end));
-    }
-    w.backgroundImage=canvas.getImage();
-  }else{
-    const background=new LinearGradient();
-    background.colors=[new Color(T.bg[0]),new Color(ground)];
-    background.locations=[0,1];
-    background.startPoint=new Point(0,0);
-    background.endPoint=new Point(0,1);
-    w.backgroundGradient=background;
+    canvas.drawImageInRect(art,new Rect((canvasWidth-artWidth)/2,Math.min(0,(heroHeight-artHeight)*(tall?.06:.18)),artWidth,artHeight));
+    const shade=(from,to,strength,down)=>{for(let y=from;y<to;y+=2){const t=(y-from)/(to-from);canvas.setFillColor(new Color("#000000",strength*(down?t*t:(1-t)*(1-t))));canvas.fillRect(new Rect(0,y,canvasWidth,2));}};
+    shade(0,Math.min(80,heroHeight),.7,false);
+    shade(Math.round(heroHeight*(paged?.45:.2)),heroHeight,1,true);
+    if(!paged)shade(Math.round(heroHeight*.45),heroHeight,.8,true);
+    canvas.setFillColor(new Color("#000000"));
+    if(paged)canvas.fillRect(new Rect(0,heroHeight,canvasWidth,canvasHeight-heroHeight));
   }
+  w.backgroundImage=canvas.getImage();
   function text(parent,value,font,color=ink,lines=1){
     const node=parent.addText(String(value));
     node.font=font;
@@ -705,140 +687,108 @@ Ghost Rider: Spirit of Vengeance|96`]];
     if(typeof node.setAction==="function")node.setAction(title,{id});
     else node.url=ctx.openURL;
   }
-  function round(parent,name,size,fill,color){
-    const button=parent.addStack();
-    button.size=new Size(size,size);
-    button.cornerRadius=size/2;
-    button.backgroundColor=fill;
-    button.centerAlignContent();
-    button.addSpacer();
-    icon(button,name,Math.round(size*.4),color);
-    button.addSpacer();
-    return button;
+  function line(height){
+    const row=w.addStack();
+    if(height)row.size=new Size(0,height);
+    row.setPadding(0,pad,0,pad);
+    row.centerAlignContent();
+    return row;
   }
   const remaining=x=>x.n&&watched(x)>0?epCount(x)+" of "+x.n+" episodes":duration(x.m-watched(x))+(watched(x)>0?" left":"");
   const countdown=days===1?"1 day":days+" days";
 
-  const top=w.addStack();
-  top.centerAlignContent();
+  w.addSpacer(small?12:14);
+  const top=line();
   const badge=top.addStack();
   badge.backgroundColor=new Color("#E62429");
-  badge.setPadding(small?1:2,small?4:6,small?1:2,small?4:6);
-  text(badge,"MARVEL",display(small?13:tall?21:17));
+  badge.setPadding(1,4,1,4);
+  text(badge,"MARVEL",display(small?12:15));
   top.addSpacer();
-  if(!small)text(top,countdown+" to Secret Wars",Font.semiboldSystemFont(tall?14:12));
+  if(!small)text(top,countdown+" to Secret Wars",Font.semiboldSystemFont(tall?13:12));
   w.addSpacer();
-  const heading=w.addStack();
-  heading.bottomAlignContent();
-  const copy=heading.addStack();
-  copy.layoutVertically();
+
+  const masthead=line();
   if(logo){
-    const maxWidth=contentWidth-(tall?46:40)-20,maxHeight=tall?70:medium?46:50;
-    const scale=Math.min(maxWidth/logo.size.width,maxHeight/logo.size.height);
-    copy.addImage(logo).imageSize=new Size(logo.size.width*scale,logo.size.height*scale);
-    copy.addSpacer(8);
-    text(copy,lead.t,Font.semiboldSystemFont(tall?15:13));
-  }else text(copy,lead?lead.t:"Everything watched",display(tall?36:small?20:28),ink,tall?3:small?2:1);
-  copy.addSpacer(3);
-  text(copy,small?countdown+" to Secret Wars":lead?remaining(lead)+(medium?", "+all.count+" of "+all.length+" watched":""):"Your whole list is complete",Font.mediumSystemFont(small?11:13),muted);
+    const scale=Math.min((canvasWidth-pad*2)*(tall?.68:.55)/logo.size.width,(tall?92:medium?48:46)/logo.size.height);
+    masthead.addImage(logo).imageSize=new Size(logo.size.width*scale,logo.size.height*scale);
+  }else text(masthead,lead?lead.t:"Everything watched",display(tall?38:small?20:28),ink,tall?3:small?2:1);
+  masthead.addSpacer();
+  const info=line(paged?infoHeight:small?20:30);
+  text(info,small?countdown+" to Secret Wars":lead?(logo?lead.t+", ":"")+remaining(lead):countdown+" to Secret Wars",Font.mediumSystemFont(small?11:tall?14:12),"#D8D8DC");
+  info.addSpacer();
   if(lead&&!small){
-    heading.addSpacer();
-    act(round(heading,"checkmark",tall?46:40,new Color("#FFFFFF"),"#000000"),"Mark "+lead.t+" watched","complete:"+lead.t);
+    const mark=info.addStack();
+    mark.centerAlignContent();
+    // Fixed width so a long title shortens instead of the button.
+    mark.size=new Size(tall?112:96,paged?infoHeight:30);
+    mark.addSpacer();
+    text(mark,"Mark watched",Font.boldSystemFont(tall?14:12));
+    act(mark,"Mark "+lead.t+" watched","complete:"+lead.t);
   }
-  if(!small&&!medium){
-    const coverWidth=tall?Math.floor((contentWidth-34)/4):50,coverHeight=Math.round(coverWidth*1.5);
-    w.addSpacer(tall?16:9);
-    const row=w.addStack();
+  if(!paged)w.addSpacer(small?8:6);
+
+  if(paged){
+    const strip=w.addStack();
     shelfGroups.forEach((group,groupIndex)=>{
-      if(groupIndex)row.addSpacer();
-      const block=row.addStack();
+      if(groupIndex)strip.addSpacer();
+      const block=strip.addStack();
       block.layoutVertically();
-      const blockWidth=coverWidth*perGroup+8*(perGroup-1);
       const label=block.addStack();
-      label.size=new Size(blockWidth,tall?16:13);
-      label.centerAlignContent();
-      text(label,group.label,Font.semiboldSystemFont(tall?13:11));
+      label.size=new Size(panelWidth*perGroup+gutter*(perGroup-1),labelHeight);
+      label.setPadding(0,groupIndex?4:pad,4,groupIndex?pad:8);
+      text(label,group.label,Font.boldSystemFont(tall?13:11));
       label.addSpacer();
       text(label,group.left?group.left+" left":"All watched",Font.regularSystemFont(tall?12:10),muted);
-      block.addSpacer(tall?7:4);
-      const strip=block.addStack();
+      const panels=block.addStack();
       group.picks.forEach((x,position)=>{
         const index=shelf.indexOf(x);
-        if(position)strip.addSpacer(8);
-        const column=strip.addStack();
+        if(position)panels.addSpacer(gutter);
+        const column=panels.addStack();
         column.layoutVertically();
         const cover=column.addStack();
-        cover.size=new Size(coverWidth,coverHeight);
-        cover.cornerRadius=5;
-        cover.backgroundColor=new Color("#2C2C2F");
+        cover.size=new Size(panelWidth,panelHeight);
+        cover.backgroundColor=new Color("#26262A");
         cover.centerAlignContent();
         if(covers[index]){
           const image=cover.addImage(covers[index]);
-          image.imageSize=new Size(coverWidth,coverHeight);
+          image.imageSize=new Size(panelWidth,panelHeight);
           image.applyFillingContentMode();
         }else{
-          cover.setPadding(6,6,6,6);
-          text(cover,x.t,Font.boldSystemFont(tall?11:9),ink,4);
+          cover.setPadding(8,8,8,8);
+          text(cover,x.t,Font.boldSystemFont(tall?12:11),ink,5);
         }
-        column.addSpacer(6);
-        const button=column.addStack();
-        button.size=new Size(coverWidth,tall?25:20);
-        button.cornerRadius=tall?12.5:10;
-        button.backgroundColor=new Color("#FFFFFF",.14);
-        button.centerAlignContent();
-        button.addSpacer();
-        icon(button,"checkmark",tall?9:8,T.accent);
-        button.addSpacer(4);
-        text(button,x.m>=60?hours(x.m-watched(x)):duration(x.m-watched(x)),Font.semiboldSystemFont(tall?11:9));
-        button.addSpacer();
-        act(button,"Mark "+x.t+" watched","complete:"+x.t);
+        const caption=column.addStack();
+        caption.size=new Size(panelWidth,captionHeight);
+        caption.centerAlignContent();
+        caption.addSpacer();
+        icon(caption,"checkmark",tall?10:9,T.accent);
+        caption.addSpacer(5);
+        text(caption,x.m>=60?hours(x.m-watched(x)):duration(x.m-watched(x)),Font.semiboldSystemFont(tall?12:10));
+        caption.addSpacer();
+        act(caption,"Mark "+x.t+" watched","complete:"+x.t);
       });
-      if(group.picks.length<perGroup)strip.addSpacer();
+      if(group.picks.length<perGroup)panels.addSpacer();
     });
-    w.addSpacer(tall?14:9);
-    const footer=w.addStack();
-    footer.centerAlignContent();
-    // Drawn at fixed positions: nested widget stacks truncate these on iPhone.
-    function drawing(width,height){
-      const context=new DrawContext();
-      context.size=new Size(width,height);
-      context.opaque=false;
-      context.respectScreenScale=true;
-      return {
-        write(value,font,color,x,y,w,h,right){context.setFont(font);context.setTextColor(new Color(color));right?context.setTextAlignedRight():context.setTextAlignedLeft();context.drawTextInRect(String(value),new Rect(x,y,w,h));},
-        meter(ratio,x,y,w){for(const [length,color] of [[w,new Color("#FFFFFF",.2)],[w*Math.min(1,ratio),new Color(T.accent)]]){context.setFillColor(color);context.fillRect(new Rect(x,y,length,3));}},
-        place(parent){parent.addImage(context.getImage()).imageSize=new Size(width,height);}
-      };
-    }
-    const figureWidth=contentWidth-(tall?100:80),figures=drawing(figureWidth,tall?40:30);
-    [[all.count+"/"+all.length,"titles"],[hours(all.seen),"watched"],[all.percent+"%","of Marvel"]].forEach(([value,label],index)=>{
-      const x=Math.round(figureWidth*[0,.37,.76][index]),room=figureWidth*[.37,.39,.24][index];
-      figures.write(value,display(tall?20:15),ink,x,0,room,tall?26:19);
-      figures.write(label,Font.mediumSystemFont(tall?11:9),muted,x,tall?25:18,room,tall?15:12);
-    });
-    figures.place(footer);
-    footer.addSpacer();
+    const totals=line(tall?34:28);
+    text(totals,all.count+" of "+all.length+" watched, "+hours(all.seen),Font.boldSystemFont(tall?15:12));
+    totals.addSpacer();
     for(const [id,label,name,enabled] of [["undo","Undo","arrow.uturn.backward",history.length>0],["redo","Redo","arrow.uturn.forward",redoHistory.length>0]]){
-      if(id==="redo")footer.addSpacer(8);
-      const button=round(footer,name,tall?38:30,new Color("#FFFFFF",enabled?.16:.07),enabled?ink:"#6A6A70");
+      const button=totals.addStack();
+      button.size=new Size(tall?38:30,tall?34:28);
+      button.centerAlignContent();
+      button.addSpacer();
+      icon(button,name,tall?16:13,enabled?ink:"#5C5C62");
       if(enabled)act(button,label,id);
       else button.url=ctx.openURL;
     }
     if(tall){
-      const names={"Infinity Saga":"Infinity","Multiverse Saga":"Multiverse","Defenders Saga":"Defenders","Marvel Television":"Marvel TV","X-Men Universe":"X-Men","Spider-Man Universe":"Spider-Man","Fantastic Four":"Fantastic 4","Legacy Films":"Legacy"};
+      const names={"Infinity Saga":"Infinity","Multiverse Saga":"Multiverse","Defenders Saga":"Defenders","Marvel Television":"Marvel TV","X-Men Universe":"X-Men","Spider-Man Universe":"Spider-Man","Fantastic Four":"Fantastic Four","Legacy Films":"Legacy"};
       const closest=groups.map(([name])=>({name:names[name],...stats(titles.filter(x=>x.g===name))})).filter(g=>g.left>0).sort((a,b)=>b.ratio-a.ratio).slice(0,3);
-      if(closest.length){
-        w.addSpacer(10);
-        const meters=drawing(contentWidth,20),cell=(contentWidth-32)/3;
-        closest.forEach((g,index)=>{
-          const x=index*(cell+16);
-          meters.write(g.name,Font.mediumSystemFont(11),muted,x,0,cell-24,14);
-          meters.write(g.percent+"%",Font.boldSystemFont(11),ink,x+cell-30,0,30,14,true);
-          meters.meter(g.ratio,x,16,cell);
-        });
-        meters.place(w);
-      }
+      const universes=line(16);
+      text(universes,closest.length?closest.map(g=>g.name+" "+g.percent+"%").join("   "):"Every universe complete",Font.regularSystemFont(13),muted);
+      universes.addSpacer();
     }
+    w.addSpacer(tall?16:8);
   }
   w.refreshAfterDate=new Date(Date.now()+15*60000);
   return w;
