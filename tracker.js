@@ -591,10 +591,10 @@ Ghost Rider: Spirit of Vengeance|96`]];
   const ink="#FFFFFF",muted="#B4B4BB";
   const queue=upcoming(ess.left?essentials:recommended.some(x=>!completed(x))?recommended:titles,2);
   const lead=queue[0];
-  // Mix the shelf so films and series both stay reachable.
-  const picks=[queue[1],...upcoming(films,3),...upcoming(series,2),...upcoming(titles,6)];
-  const mixed=[picks[0],upcoming(films,2).find(x=>x!==lead),upcoming(series,2).find(x=>x!==lead),...picks];
-  const shelf=small||medium?[]:[...new Set(mixed.filter(x=>x&&x!==lead))].slice(0,family==="extraLarge"?8:4);
+  const perGroup=family==="extraLarge"?4:2;
+  const shelfGroups=small||medium?[]:[["Movies",titles.filter(x=>!x.n&&!shorts.has(x.t))],["Shows",titles.filter(x=>x.n)]]
+    .map(([label,list])=>({label,left:list.filter(x=>!completed(x)).length,picks:upcoming(list.filter(x=>x!==lead),perGroup)}));
+  const shelf=shelfGroups.flatMap(group=>group.picks);
   async function leadArt(x,load=true){
     const path=x&&widgetPosters?metadata[x.t]?.[wide?"backdrop":"poster"]||metadata[x.t]?.poster:null;
     if(!path||!/^\/[a-z0-9_.-]+$/i.test(path))return null;
@@ -698,50 +698,71 @@ Ghost Rider: Spirit of Vengeance|96`]];
     act(round(heading,"checkmark",tall?46:40,new Color("#FFFFFF"),"#000000"),"Mark "+lead.t+" watched","complete:"+lead.t);
   }
   if(!small&&!medium){
-    const columns=family==="extraLarge"?8:4;
-    const coverWidth=tall?Math.floor((canvasWidth-pad*2-30)/4):54,coverHeight=Math.round(coverWidth*1.5);
-    w.addSpacer(tall?20:12);
+    const coverWidth=tall?Math.floor((canvasWidth-pad*2-36)/4):52,coverHeight=Math.round(coverWidth*1.5);
+    w.addSpacer(tall?20:10);
     const row=w.addStack();
-    shelf.forEach((x,index)=>{
-      if(index)shelf.length===columns?row.addSpacer():row.addSpacer(10);
-      const column=row.addStack();
-      column.layoutVertically();
-      const cover=column.addStack();
-      cover.size=new Size(coverWidth,coverHeight);
-      cover.cornerRadius=5;
-      cover.backgroundColor=new Color("#2C2C2F");
-      cover.centerAlignContent();
-      if(covers[index]){
-        const image=cover.addImage(covers[index]);
-        image.imageSize=new Size(coverWidth,coverHeight);
-        image.applyFillingContentMode();
-      }else{
-        cover.setPadding(6,6,6,6);
-        text(cover,x.t,Font.boldSystemFont(tall?11:9),ink,4);
-      }
-      column.addSpacer(6);
-      const button=column.addStack();
-      button.size=new Size(coverWidth,tall?28:22);
-      button.cornerRadius=tall?14:11;
-      button.backgroundColor=new Color("#FFFFFF",.14);
-      button.centerAlignContent();
-      button.addSpacer();
-      icon(button,"checkmark",tall?9:8,T.accent);
-      button.addSpacer(4);
-      text(button,x.m>=60?hours(x.m-watched(x)):duration(x.m-watched(x)),Font.semiboldSystemFont(tall?11:9));
-      button.addSpacer();
-      act(button,"Mark "+x.t+" watched","complete:"+x.t);
+    shelfGroups.forEach((group,groupIndex)=>{
+      if(groupIndex)row.addSpacer();
+      const block=row.addStack();
+      block.layoutVertically();
+      const blockWidth=coverWidth*perGroup+8*(perGroup-1);
+      const label=block.addStack();
+      label.size=new Size(blockWidth,tall?16:13);
+      label.centerAlignContent();
+      text(label,group.label,Font.semiboldSystemFont(tall?13:11));
+      label.addSpacer();
+      text(label,group.left?group.left+" left":"All watched",Font.regularSystemFont(tall?12:10),muted);
+      block.addSpacer(tall?7:4);
+      const strip=block.addStack();
+      group.picks.forEach((x,position)=>{
+        const index=shelf.indexOf(x);
+        if(position)strip.addSpacer(8);
+        const column=strip.addStack();
+        column.layoutVertically();
+        const cover=column.addStack();
+        cover.size=new Size(coverWidth,coverHeight);
+        cover.cornerRadius=5;
+        cover.backgroundColor=new Color("#2C2C2F");
+        cover.centerAlignContent();
+        if(covers[index]){
+          const image=cover.addImage(covers[index]);
+          image.imageSize=new Size(coverWidth,coverHeight);
+          image.applyFillingContentMode();
+        }else{
+          cover.setPadding(6,6,6,6);
+          text(cover,x.t,Font.boldSystemFont(tall?11:9),ink,4);
+        }
+        column.addSpacer(6);
+        const button=column.addStack();
+        button.size=new Size(coverWidth,tall?28:22);
+        button.cornerRadius=tall?14:11;
+        button.backgroundColor=new Color("#FFFFFF",.14);
+        button.centerAlignContent();
+        button.addSpacer();
+        icon(button,"checkmark",tall?9:8,T.accent);
+        button.addSpacer(4);
+        text(button,x.m>=60?hours(x.m-watched(x)):duration(x.m-watched(x)),Font.semiboldSystemFont(tall?11:9));
+        button.addSpacer();
+        act(button,"Mark "+x.t+" watched","complete:"+x.t);
+      });
+      if(group.picks.length<perGroup)strip.addSpacer();
     });
     w.addSpacer(tall?18:10);
     const footer=w.addStack();
     footer.centerAlignContent();
     const totals=footer.addStack();
     totals.layoutVertically();
-    text(totals,all.count+" of "+all.length+" watched",Font.semiboldSystemFont(tall?14:11));
-    if(tall){
-      totals.addSpacer(2);
-      text(totals,countdown+" to Secret Wars"+(ess.left?", "+duration(Math.ceil(ess.left/Math.max(days,1)))+" a day":""),Font.regularSystemFont(12),muted);
-    }
+    const figures=totals.addStack();
+    const figure=(value,label,first)=>{
+      if(!first)figures.addSpacer(tall?14:10);
+      const item=figures.addStack();
+      item.layoutVertically();
+      text(item,value,Font.boldSystemFont(tall?16:12));
+      text(item,label,Font.regularSystemFont(tall?11:9),muted);
+    };
+    figure(all.count+"/"+all.length,"titles",true);
+    figure(hours(all.seen),"watched");
+    figure(countdown,"to Secret Wars");
     totals.addSpacer(tall?8:5);
     const barWidth=Math.round(canvasWidth*.56),bar=new DrawContext();
     bar.size=new Size(barWidth,3);
