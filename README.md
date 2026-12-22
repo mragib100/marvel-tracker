@@ -12,4 +12,4 @@ Only code and the title catalog are hosted here. Viewing history, filters and un
 - `tracker.js` — self-contained async module; catalog, interface and widget.
 - `loader.js` — permanent on-device entrypoint.
 
-The catalog retains the 146-title V6 list and approximate runtimes; release date and priority settings are carried over. No physical-device testing has been performed on this hosted baseline.
+The catalog has 147 titles: the 146-title V6 list plus *Avengers: Doomsday*. The countdown targets *Avengers: Secret Wars* (17 December 2027). No physical-device testing has been performed on this hosted baseline.
